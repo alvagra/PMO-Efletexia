@@ -4204,7 +4204,7 @@ function infEstadoJira(e){
 function infEspecificacion(e, bugsProyecto){
   const s=ganttNorm(e.estado);
   if(s.includes('marcha blanca')) return { lbl:'Soporte y seguimiento, medición en operación', c:'#3fb950', resp:null };
-  if(s.includes('produccion')) return { lbl:'En producción', c:'#3fb950', resp:'respProduccion' };
+  if(s.includes('produccion')) return { lbl:'Desplegado en producción', c:'#3fb950', resp:'respProduccion' };
   // Historia en estado Cerrado: entregable finalizado
   if(s.startsWith('cerrad')) return { lbl:'Finalizado', c:'#3fb950', resp:null };
   const enQA=s.includes('qa'), enUAT=s.includes('uat');
@@ -4216,14 +4216,14 @@ function infEspecificacion(e, bugsProyecto){
     });
     if(enCorreccion) return { lbl:'Corrección de observaciones', c:'#f0883e', resp:'respDesarrollo' };
     if(noCerrados.length && noCerrados.every(b=>ganttNorm(b.estado).includes('revision')))
-      return { lbl:'En revisión de observaciones', c:'#d29922', resp:'respQA' };
-    return enUAT ? { lbl:'Validación de usuario', c:'#a371f7', resp:'respUAT' }
-                 : { lbl:'Validación QA', c:'#58a6ff', resp:'respQA' };
+      return { lbl:'Revisión de observaciones corregidas', c:'#d29922', resp:'respQA' };
+    return enUAT ? { lbl:'Pruebas de aceptación del usuario', c:'#a371f7', resp:'respUAT' }
+                 : { lbl:'Pruebas internas de calidad', c:'#58a6ff', resp:'respQA' };
   }
-  if(s.includes('desarrollo')) return { lbl:'En desarrollo', c:'#39c5cf', resp:'respDesarrollo' };
-  if(s.includes('analisis'))   return { lbl:'En análisis', c:'#d29922', resp:'respAnalisis' };
-  if(s.includes('blocked')||s.includes('bloque')) return { lbl:'Bloqueado', c:'#ef4444', resp:null };
-  return { lbl:'Pendiente', c:'#8b949e', resp:null };
+  if(s.includes('desarrollo')) return { lbl:'Construcción de la solución', c:'#39c5cf', resp:'respDesarrollo' };
+  if(s.includes('analisis'))   return { lbl:'Levantamiento y documentación funcional', c:'#d29922', resp:'respAnalisis' };
+  if(s.includes('blocked')||s.includes('bloque')) return { lbl:'Bloqueado: requiere decisión o insumo', c:'#ef4444', resp:null };
+  return { lbl:'Por iniciar', c:'#8b949e', resp:null };
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -4469,8 +4469,8 @@ function avResumenEpica(d, hoy){
   const hist=(d.entregables||[]).map(e=>({ ...e, real:avReal(e), vent:avVentanas(e, ref) }));
   return avProyecto(hist, hoy, ref.vence);
 }
-// Regla (nov-2026): una épica en Producción, Marcha blanca o Cerrado que no tiene entregables
-// en el Informe se considera terminada: Plan 100%, Real 100%, Desvío 0% y Des/Pru 100%/100%.
+// Regla (nov-2026): una épica en Producción, Marcha blanca o Cerrado sin datos de avance
+// (sin entregables o con entregables sin fechas) se considera terminada: Plan 100%, Real 100%, Desvío 0% y Des/Pru 100%/100%.
 // Aplica en Portafolio, Detalle y Resumen (todos leen estos mismos valores de la épica).
 function portEpicaTerminada(e){
   const s=(e.status||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -4479,8 +4479,8 @@ function portEpicaTerminada(e){
 function portAvanceTerminadosSinEntregables(){
   (epics||[]).forEach(ep=>{
     if(SPECIAL_EPIC_KEYS.includes(ep.key) || ep.avanceInforme || !portEpicaTerminada(ep)) return;
-    const d=infCache[ep.key];
-    if(d && (d.entregables||[]).length) return;   // tiene entregables: manda el cálculo del Informe
+    // Si el cálculo del Informe no dio valores (sin entregables, o entregables sin fechas ni datos),
+    // la épica terminada cuenta al 100%
     ep.planPct=1; ep.realPct=1; ep.desvioPct=0;
     ep.pctDesarrollo=1; ep.pctPruebas=1;
     ep.avanceInforme=true; ep.avanceRevisado=true; ep.avanceSinEntregables=true;
@@ -4529,6 +4529,8 @@ async function portAvanceCalcular(){
           }
           if(!ep || !pr) continue;
           // Mismos valores que las tarjetas del Informe (en fracción, como los campos de Jira)
+          // Épica terminada cuyo plan no se pudo calcular: plan 100%
+          if(pr.plan===null && portEpicaTerminada(ep)){ pr.plan=100; pr.desvio=pr.real-100; }
           ep.planPct    = pr.plan===null ? null : pr.plan/100;
           ep.realPct    = pr.real/100;
           ep.desvioPct  = pr.plan===null ? null : pr.desvio/100;
@@ -5237,8 +5239,8 @@ function infEspYResponsable(e,bugs,real){
   let esp=infEspecificacion(e,bugs);
   // En Pruebas UAT con UAT al 100% (casos conformes o Conformidad = Sí) y sin observaciones
   // pendientes: listo para el pase a producción
-  if(esp.lbl==='Validación de usuario' && (real||avReal(e)).fases.uat>=99.95)
-    esp={ lbl:'Listo para producción', c:'#3fb950', resp:'respProduccion' };
+  if(esp.lbl==='Pruebas de aceptación del usuario' && (real||avReal(e)).fases.uat>=99.95)
+    esp={ lbl:'Listo para pase a producción', c:'#3fb950', resp:'respProduccion' };
   // Responsable: el campo de Jira que corresponde a la especificación;
   // en etapas sin campo (Pendiente, Bloqueado, Marcha blanca) se mantiene Resp. Desarrollo o el asignado
   const resp=(esp.resp ? (e[esp.resp]||[])
