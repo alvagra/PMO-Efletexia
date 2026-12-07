@@ -4451,8 +4451,8 @@ function avProyecto(hist, hoy, venceProyecto){
   }
   // Término estimado al ritmo actual
   // Fin del proyecto: Fecha de vencimiento de la épica; si no tiene, el último vencimiento de sus entregables
-  r.finPlan=venceProyecto||conPlan.map(h=>h.vent.fin).sort().slice(-1)[0];
-  if(realSub>=99.95) r.termino=null;
+  r.finPlan=venceProyecto||conPlan.filter(h=>h.vent).map(h=>h.vent.fin).sort().slice(-1)[0]||null;   // entregados sin fechas no tienen ventana
+  if(realSub>=99.95 || !r.finPlan) r.termino=null;
   else if(r.finPlan<=hoy) r.vencido=true;
   else if(r.indice>0){
     const resta=avHabiles(avSumar(hoy,1),r.finPlan);
