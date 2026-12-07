@@ -696,6 +696,9 @@ module.exports = async function handler(req, res) {
         iniProd: await idsTodos(['Fecha inicio producción', 'Fecha inicio produccion']),
         finProd: await idsTodos(['Fecha fin plan producción', 'Fecha fin plan produccion']),
         realProd: await idsTodos(['Fecha fin real producción', 'Fecha fin real produccion']),
+        realDev:  await idsTodos(['Fecha fin real desarrollo']),
+        realQA:   await idsTodos(['Fecha fin real QA']),
+        realUAT:  await idsTodos(['Fecha fin real UAT']),
       };
       Object.values(CF_FASES).flat().forEach(id => { if (!CAMPOS.includes(id)) CAMPOS.push(id); });
       const fechaDe = (f, ids) => ids.map(id => f[id]).find(Boolean) || null;
@@ -868,6 +871,13 @@ module.exports = async function handler(req, res) {
         // Cronograma por fases: [inicio, fin plan]. Si Producción no tiene Fecha inicio,
         // empieza donde termina el plan de UAT.
         finRealProduccion: fechaDe(i.fields, CF_FASES.realProd),
+        // Cronograma (pista real): Fecha fin real de cada fase
+        finRealFases: {
+          desarrollo: fechaDe(i.fields, CF_FASES.realDev),
+          qa:         fechaDe(i.fields, CF_FASES.realQA),
+          uat:        fechaDe(i.fields, CF_FASES.realUAT),
+          produccion: fechaDe(i.fields, CF_FASES.realProd),
+        },
         fechasFases: {
           analisis:   [fechaDe(i.fields, CF_ANALISIS.ini), fechaDe(i.fields, CF_ANALISIS.fin)],
           desarrollo: [fechaDe(i.fields, CF_FASES.iniDev), fechaDe(i.fields, CF_FASES.finDev)],
@@ -1210,15 +1220,38 @@ module.exports = async function handler(req, res) {
         `project = PTS AND issuetype = Epic AND status = "Producción" AND statusCategoryChangedDate >= "${iniIso}"`,
         ['summary', 'duedate', 'customfield_10934', 'statuscategorychangedate', 'customfield_10015',   // 10015 = Fecha de inicio
          CF_PROD_REAL, CF_PROD_PLAN].filter(Boolean));
+      // Fechas de producción tomadas de las HISTORIAS entregables de cada épica:
+      // Fin = la última "Fecha fin plan producción" de sus entregables;
+      // Producción = la última "Fecha fin real producción" de sus entregables.
+      // Si ningún entregable tiene la fecha, se usa la de la épica.
+      const prodHist = {};
+      if (epTerm.length && (CF_PROD_PLAN || CF_PROD_REAL)) {
+        const keys = epTerm.map(e => e.key);
+        for (let k = 0; k < keys.length; k += 80) {
+          const hs = await fetchAllPages(auth, JIRA_CLOUD,
+            `parent in (${keys.slice(k, k + 80).join(',')}) AND issuetype not in subTaskIssueTypes() AND issuetype != Error`
+              + (CF_ENT ? ` AND cf[${n(CF_ENT)}] = "Sí"` : ''),
+            ['parent', CF_PROD_PLAN, CF_PROD_REAL].filter(Boolean));
+          hs.forEach(h => {
+            const pk = f(h, 'parent')?.key; if (!pk) return;
+            const r = prodHist[pk] || (prodHist[pk] = { plan: null, real: null });
+            const pl = CF_PROD_PLAN ? f(h, CF_PROD_PLAN) : null, re = CF_PROD_REAL ? f(h, CF_PROD_REAL) : null;
+            if (pl && (!r.plan || pl > r.plan)) r.plan = pl;
+            if (re && (!r.real || re > r.real)) r.real = re;
+          });
+        }
+      }
       const proyTerminados = [];
       for (let k = 0; k < epTerm.length; k += 8) {
         const lote = epTerm.slice(k, k + 8);
         const hist = await Promise.all(lote.map(e =>
           jiraGet(auth, JIRA_CLOUD, `/rest/api/3/issue/${e.key}/changelog?maxResults=100`).catch(() => null)));
         lote.forEach((e, idx) => {
-          const finPlan = CF_PROD_PLAN ? f(e, CF_PROD_PLAN) : null;
-          // Cambios de la fecha Fin: de "Fecha fin plan producción" si la épica la tiene; si no, de la Fecha de vencimiento
-          const campoFin = finPlan ? CF_PROD_PLAN : 'duedate';
+          const finPlanEp = CF_PROD_PLAN ? f(e, CF_PROD_PLAN) : null;
+          const finPlan = prodHist[e.key]?.plan || finPlanEp;
+          const finReal = prodHist[e.key]?.real || ((CF_PROD_REAL && f(e, CF_PROD_REAL)) || null);
+          // Cambios de la fecha Fin (historial de la épica): "Fecha fin plan producción" si la épica la tiene; si no, la Fecha de vencimiento
+          const campoFin = finPlanEp ? CF_PROD_PLAN : 'duedate';
           const cambios = (hist[idx]?.body?.values || []).flatMap(h => (h.items || [])
             .filter(it => (campoFin === 'duedate' ? it.field === 'duedate' : it.fieldId === campoFin))
             .map(it => ({ fecha: (h.created || '').slice(0, 10), de: (it.from || '').slice(0, 10) || null, a: (it.to || '').slice(0, 10) || null })))
@@ -1230,10 +1263,10 @@ module.exports = async function handler(req, res) {
             inicio: f(e, 'customfield_10015') || null,   // Fecha de inicio de la épica
             termino: fin, finCampo: finPlan ? 'plan producción' : (fin ? 'vencimiento' : null),
             original,
-            produccion: (CF_PROD_REAL && f(e, CF_PROD_REAL)) || (f(e, 'statuscategorychangedate') || '').slice(0, 10),
-            // Valores propios de la épica (sin respaldos), para el Desvío
+            produccion: finReal || (f(e, 'statuscategorychangedate') || '').slice(0, 10),
+            // Fechas de las historias entregables (o de la épica si no las tienen), para el Desvío
             finPlanProd: finPlan || null,
-            finRealProd: (CF_PROD_REAL && f(e, CF_PROD_REAL)) || null,
+            finRealProd: finReal || null,
             replanificaciones: cambios.filter(c => c.de && c.a && c.de !== c.a).length });
         });
       }
@@ -1463,21 +1496,8 @@ module.exports = async function handler(req, res) {
         'customfield_10970','customfield_11003','customfield_11004',
         'customfield_11037','customfield_11070','customfield_11170','customfield_11269'
       ];
-      // Subportafolio de la épica (lista de selección en Jira). Se resuelve por
-      // nombre, sin id fijo en el código: un subportafolio nuevo solo requiere
-      // agregar la opción en Jira. Si el campo aún no existe, queda en null y el
-      // frontend sigue agrupando por prefijo de código.
-      const CF_SUB = await idCampoPorNombre(auth, JIRA_CLOUD, 'Subportafolio');
-      const camposEpica = [...EPIC_FIELDS];
-      if (CF_SUB && !camposEpica.includes(CF_SUB)) camposEpica.push(CF_SUB);
-      const issues = await fetchAllPages(auth, JIRA_CLOUD, jqlStr, camposEpica);
-      issues.forEach(iss => {
-        const v = CF_SUB ? iss.fields?.[CF_SUB] : null;
-        const t = (v && typeof v === 'object') ? (v.value ?? v.name ?? '') : (v ?? '');
-        iss.fields._subportafolio = String(t).trim() || null;
-      });
-      return res.status(200).json({ issues, total: issues.length, isLast: true,
-        campoSubportafolio: CF_SUB || null });
+      const issues = await fetchAllPages(auth, JIRA_CLOUD, jqlStr, EPIC_FIELDS);
+      return res.status(200).json({ issues, total: issues.length, isLast: true });
     }
 
   } catch (err) {
