@@ -5501,7 +5501,7 @@ function infCronogramaHtml(filas, hoy, proy={}){
   const ABR={analisis:'Análisis',desarrollo:'Desarrollo',qa:'QA',uat:'UAT',produccion:'Prod.'};
   const ms=v=>new Date(v+'T00:00:00').getTime();
   const fmt=t=>{const d=new Date(t);return `${d.getDate()} ${MESES[d.getMonth()]}`;};
-  const corte=ms(hoy), ROJO='#f85149', AZUL='#58a6ff', GRIS='#8b949e', PROD=INF_FASES_CRONO[4][2];
+  const corte=ms(hoy), ROJO='#f85149', HOY_C='#F5B800', AZUL='#58a6ff', GRIS='#8b949e', PROD=INF_FASES_CRONO[4][2];
 
   // ── Datos: barras por fase (Fecha inicio → Fecha fin plan en Jira) y pase a producción ──
   const datos=filas.map(f=>{
@@ -5588,11 +5588,11 @@ function infCronogramaHtml(filas, hoy, proy={}){
     ix++;
     if(w===1) guias+=`<div style="position:absolute;left:${x(t)}%;top:0;bottom:0;border-left:1px dotted var(--border)"></div>`;
     if((ix-1)%pasoDia===0 || esHoy)
-      semanas+=`<div style="position:absolute;left:${x(t)}%;width:${anchoDia*Math.max(pasoDia===7?1:pasoDia,1)}%;top:24px;text-align:center;font-size:${dias<=40?10.5:9.5}px;line-height:16px;${esHoy?`color:#fff;font-weight:700;background:${ROJO};border-radius:8px;`:`color:${finDe?'#6e7681':'var(--text-muted)'};`}white-space:nowrap">${d.getDate()}</div>`;
+      semanas+=`<div style="position:absolute;left:${x(t)}%;width:${anchoDia*Math.max(pasoDia===7?1:pasoDia,1)}%;top:24px;text-align:center;font-size:${dias<=40?10.5:9.5}px;line-height:16px;${esHoy?`color:#0d1117;font-weight:700;background:${HOY_C};border-radius:8px;`:`color:${finDe?'#6e7681':'var(--text-muted)'};`}white-space:nowrap">${d.getDate()}</div>`;
   }
-  const marcaHoy=!verHoy?'':`<div style="position:absolute;left:${x(corte)+anchoDia/2}%;top:44px;transform:translateX(-50%);white-space:nowrap;font-size:10.5px;font-weight:700;color:${ROJO};border:1px solid ${ROJO};border-radius:10px;padding:0 8px;background:var(--bg-card,#161b22)">Hoy ${fmt(corte)}</div>`;
+  const marcaHoy=!verHoy?'':`<div style="position:absolute;left:${x(corte)+anchoDia/2}%;top:44px;transform:translateX(-50%);white-space:nowrap;font-size:10.5px;font-weight:700;color:${HOY_C};border:1px solid ${HOY_C};border-radius:10px;padding:0 8px;background:var(--bg-card,#161b22)">Hoy ${fmt(corte)}</div>`;
   const marcaFin=pFin?`<div style="position:absolute;left:${x(pFin+DIA)}%;top:44px;transform:translateX(-50%);white-space:nowrap;font-size:10.5px;font-weight:700;color:${AZUL};border:1px dashed ${AZUL};border-radius:10px;padding:0 8px;background:var(--bg-card,#161b22)">⚑ Término ${fmt(pFin)}</div>`:'';
-  const fondo=`${guias}${verHoy?`<div style="position:absolute;left:${x(corte)+anchoDia/2}%;top:0;bottom:0;width:1.5px;margin-left:-.75px;background:${ROJO}"></div>`:''}${pFin?`<div style="position:absolute;left:${x(pFin+DIA)}%;top:0;bottom:0;border-left:1.5px dashed ${AZUL};opacity:.8"></div>`:''}`;
+  const fondo=`${guias}${verHoy?`<div style="position:absolute;left:${x(corte)+anchoDia/2}%;top:0;bottom:0;width:1.5px;margin-left:-.75px;background:${HOY_C}"></div>`:''}${pFin?`<div style="position:absolute;left:${x(pFin+DIA)}%;top:0;bottom:0;border-left:1.5px dashed ${AZUL};opacity:.8"></div>`:''}`;
 
   // ── Barras: solo contorno, con el nombre de la fase cuando cabe ──
   const seg=b=>{
