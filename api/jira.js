@@ -145,8 +145,19 @@ function aplicarEquivalenciaSubtarea(issue) {
   return issue;
 }
 
+// "Fecha de vencimiento real": si tiene valor, reemplaza a "Fecha de vencimiento" (duedate).
+// El valor original queda en fields._duedatePlan.
+const CF_VENCE_REAL = 'customfield_11570';
+function aplicarVenceReal(issue) {
+  const f = issue && issue.fields;
+  if (f && f[CF_VENCE_REAL]) { f._duedatePlan = f.duedate || null; f.duedate = f[CF_VENCE_REAL]; }
+  return issue;
+}
+
 async function fetchAllPages(auth, cloud, jql, fields) {
-  const fieldsStr = Array.isArray(fields) ? fields.join(',') : fields;
+  let fieldsArr = Array.isArray(fields) ? fields.slice() : String(fields).split(',');
+  if (fieldsArr.includes('duedate') && !fieldsArr.includes(CF_VENCE_REAL)) fieldsArr.push(CF_VENCE_REAL);
+  const fieldsStr = fieldsArr.join(',');
   let allIssues = [];
   let nextPageToken = null;
   do {
@@ -155,7 +166,7 @@ async function fetchAllPages(auth, cloud, jql, fields) {
     const result = await jiraGet(auth, cloud, `/rest/api/3/search/jql?${params.toString()}`);
     if (result.status !== 200) throw new Error(`Jira ${result.status}: ${JSON.stringify(result.body)}`);
     const page = result.body;
-    allIssues = allIssues.concat((page.issues || []).map(aplicarEquivalenciaSubtarea));
+    allIssues = allIssues.concat((page.issues || []).map(aplicarEquivalenciaSubtarea).map(aplicarVenceReal));
     nextPageToken = page.isLast ? null : page.nextPageToken;
     if (allIssues.length >= 10000) break;
   } while (nextPageToken);
@@ -1248,12 +1259,14 @@ module.exports = async function handler(req, res) {
           jiraGet(auth, JIRA_CLOUD, `/rest/api/3/issue/${e.key}/changelog?maxResults=100`).catch(() => null)));
         lote.forEach((e, idx) => {
           const finPlanEp = CF_PROD_PLAN ? f(e, CF_PROD_PLAN) : null;
-          const finPlan = prodHist[e.key]?.plan || finPlanEp;
+          // "Fecha de vencimiento real" de la épica: si tiene valor, es la fecha final del proyecto
+          const venceRealEp = f(e, CF_VENCE_REAL) || null;
+          const finPlan = venceRealEp || prodHist[e.key]?.plan || finPlanEp;
           const finReal = prodHist[e.key]?.real || ((CF_PROD_REAL && f(e, CF_PROD_REAL)) || null);
           // Cambios de la fecha Fin (historial de la épica): "Fecha fin plan producción" si la épica la tiene; si no, la Fecha de vencimiento
-          const campoFin = finPlanEp ? CF_PROD_PLAN : 'duedate';
+          const campoFin = venceRealEp ? 'duedate' : (finPlanEp ? CF_PROD_PLAN : 'duedate');
           const cambios = (hist[idx]?.body?.values || []).flatMap(h => (h.items || [])
-            .filter(it => (campoFin === 'duedate' ? it.field === 'duedate' : it.fieldId === campoFin))
+            .filter(it => (campoFin === 'duedate' ? (it.field === 'duedate' || it.fieldId === CF_VENCE_REAL) : it.fieldId === campoFin))
             .map(it => ({ fecha: (h.created || '').slice(0, 10), de: (it.from || '').slice(0, 10) || null, a: (it.to || '').slice(0, 10) || null })))
             .sort((a, b) => a.fecha.localeCompare(b.fecha));
           const fin = finPlan || f(e, 'duedate');
@@ -1261,7 +1274,7 @@ module.exports = async function handler(req, res) {
           const original = cambios.length ? (cambios[0].de || primero?.a || fin) : fin;
           proyTerminados.push({ key: e.key, codigo: (f(e, 'customfield_10934') || e.key).trim(), nombre: f(e, 'summary') || e.key,
             inicio: f(e, 'customfield_10015') || null,   // Fecha de inicio de la épica
-            termino: fin, finCampo: finPlan ? 'plan producción' : (fin ? 'vencimiento' : null),
+            termino: fin, finCampo: venceRealEp ? 'vencimiento real' : finPlan ? 'plan producción' : (fin ? 'vencimiento' : null),
             original,
             produccion: finReal || (f(e, 'statuscategorychangedate') || '').slice(0, 10),
             // Fechas de las historias entregables (o de la épica si no las tienen), para el Desvío
