@@ -4145,17 +4145,29 @@ const COSTO_HORA = {
 const TIPO_CAMBIO_USD = { USD:1, PEN:3.40, COP:3445.69, MXN:18.30 };   // COP: análisis económico 21/12/2026
 // Costo estimado mensual de operación al pasar a producción, por código de proyecto (análisis económico 21/12/2026).
 // Cada concepto: nombre, valor USD/mes y detalle del cálculo (se muestra en un desplegable).
+const INF_N8N_MES = 706800/12/TIPO_CAMBIO_USD.COP;   // VPS Hostinger n8n, US$/mes (5 proyectos, 20% c/u)
+const infF = (v,d=2)=>v.toLocaleString('es-PE',{minimumFractionDigits:d,maximumFractionDigits:d});
+const infN8n = (pct,txt)=>({ c:'Servidor n8n', v:INF_N8N_MES*pct, d:`Hostinger VPS, pagado por año: COP 706.800 ÷ 12 = COP 58.900 al mes (<b>US$ ${infF(INF_N8N_MES)}</b>).<br>${txt} = <b>US$ ${infF(INF_N8N_MES*pct)}</b>.` });
+const infPend = c=>({ c, v:null, d:'Consumo pendiente de cuantificar (análisis económico 21/12/2026). No es costo cero.' });
+const INF_NOTA_COMPARTIDO = 'Incluye la parte del servidor n8n compartido (5 proyectos, 20% c/u). Los consumos pendientes no se suman al total.';
+const infOtro = (pct,txt)=>({ nota:INF_NOTA_COMPARTIDO, items:[ infN8n(pct,txt), infPend('WhatsApp'), infPend('Llamadas IA') ] });
 const INF_COSTO_OPERACION = {
+  'ASIMU':     infOtro(0.20,'Se comparte entre 5 proyectos: 20% para Muelles'),
+  'DESPIA':    infOtro(0.20,'Se comparte entre 5 proyectos: 20% para Dispatch IA'),
+  // Cámaras IA tiene dos épicas: su 20% se divide en partes iguales para no duplicarlo
+  'CAMIA-001': infOtro(0.10,'20% de Cámaras IA, dividido entre Colombia y Perú: 10% para Colombia'),
+  'CAMIA-002': infOtro(0.10,'20% de Cámaras IA, dividido entre Colombia y Perú: 10% para Perú'),
+  'TCSP':      infOtro(0.20,'Se comparte entre 5 proyectos: 20% para Torre de Control T1'),
   'AGENIATC': (()=>{
     const n8n=706800/12/TIPO_CAMBIO_USD.COP*0.20;           // VPS Hostinger anual, 20% (5 proyectos)
     const viajes=1050, msj=4, tWA=0.0008, esc=0.20, min=2, tVoz=0.091;
     const wa=viajes*msj*tWA, voz=viajes*esc*min*tVoz;
     const f=(v,d=2)=>v.toLocaleString('es-PE',{minimumFractionDigits:d,maximumFractionDigits:d});
-    return [
+    return { nota:'Incluye la parte del servidor compartido y los canales que se activan cuando el conductor deja de interactuar con la app Viax (Viax no tiene costo).', items:[
       { c:'Servidor n8n', v:n8n, d:`Hostinger VPS, pagado por año: COP 706.800 ÷ 12 = COP 58.900 al mes (<b>US$ ${f(706800/12/TIPO_CAMBIO_USD.COP)}</b>).<br>Se comparte entre 5 proyectos: 20% para este = <b>US$ ${f(n8n)}</b>.` },
       { c:'WhatsApp', v:wa, d:`Se envía si el conductor no responde en 30 minutos. US$ ${f(tWA,4)} por mensaje × ${msj} mensajes por viaje = <b>US$ ${f(tWA*msj,4)} por viaje</b>.<br>${f(viajes,0)} viajes al mes × US$ ${f(tWA*msj,4)} = <b>US$ ${f(wa)}</b>.` },
       { c:'Llamadas IA', v:voz, d:`ElevenLabs, si tampoco responde por WhatsApp: <b>US$ ${f(tVoz,3)} por minuto</b>, llamadas de ${min} minutos.<br>${esc*100}% de ${f(viajes,0)} viajes = ${f(viajes*esc,0)} viajes × ${min} min = ${f(viajes*esc*min,0)} min × US$ ${f(tVoz,3)} = <b>US$ ${f(voz)}</b>.` },
-    ];
+    ]};
   })(),
 };
 function costoHoraDe(nombre){ const r=resolveNombreDesdeJira(nombre); return r ? COSTO_HORA[r.ini]||null : null; }
@@ -5509,25 +5521,50 @@ function infHtml(d){
       <div style="font-size:12px;color:var(--text-muted)">${infFmtH(totalSeg)} registradas${sinTarifa.length?` · ${infFmtH(sinTarifa.reduce((a,x)=>a+porAutor[x],0))} sin costo/hora (${unir(sinTarifa.map(esc))})`:''}</div>
       ${barrasAut}
     </div>`;
-  const op=INF_COSTO_OPERACION[(d.epica.codigo||'').trim().toUpperCase()]||null;
-  const opTotal=op?op.reduce((a,x)=>a+x.v,0):0;
+  // Estimación aproximada para terminar: tiempo restante de Jira (incidencias abiertas) × costo/hora del asignado
+  const rest=(d.restante||[]).filter(r=>!r.autor||cuenta(r.autor)).map(r=>({...r,autor:r.autor?nomAutor(r.autor):'Sin asignar'}));
+  const restPor={}; rest.forEach(r=>{ restPor[r.autor]=(restPor[r.autor]||0)+r.seg; });
+  const restAut=Object.keys(restPor).sort((a,b)=>restPor[b]-restPor[a]);
+  const restSeg=rest.reduce((a,r)=>a+r.seg,0);
+  const restCosto={}; restAut.forEach(a=>{ restCosto[a]=a==='Sin asignar'?null:costoUSD(a,restPor[a]); });
+  const restTotal=restAut.reduce((a,x)=>a+(restCosto[x]||0),0);
+  const restSin=restAut.filter(a=>restCosto[a]===null);
+  const maxRest=Math.max(1,...restAut.map(a=>restPor[a]));
+  const colRest=a=>colAutor[a]||'#8b949e';
+  const bloqueRest=restSeg?`<div style="${caja};margin-top:16px">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="${lbl}">Estimación para terminar</span>
+        <span style="background:#d29922;color:#0d1117;font-weight:700;font-size:11px;padding:3px 9px;border-radius:10px;letter-spacing:.06em">APROXIMADO</span></div>
+      <div style="font-size:30px;font-weight:700;color:#d29922;margin-top:4px">${usd0(restTotal)}</div>
+      <div style="font-size:12px;color:var(--text-muted)">${infFmtH(restSeg)} restantes de desarrollo${restSin.length?` · ${infFmtH(restSin.reduce((a,x)=>a+restPor[x],0))} sin costo/hora (${unir(restSin.map(esc))})`:''}</div>
+      ${restAut.map(a=>`
+      <div style="margin-top:10px">
+        <div style="display:flex;justify-content:space-between;gap:10px;font-size:13px"><span>${esc(a)}</span>
+          <span style="color:var(--text-muted);white-space:nowrap">${horasTxt(restPor[a])} · <b style="color:var(--text-primary)">${restCosto[a]===null?'sin tarifa':usd0(restCosto[a])}</b></span></div>
+        <div style="height:8px;background:var(--bg,#0d1117);border-radius:4px;margin-top:5px"><div style="width:${Math.max(2,restPor[a]/maxRest*100).toFixed(1)}%;height:8px;background:${colRest(a)};border-radius:4px"></div></div>
+      </div>`).join('')}
+      <div style="font-size:11px;color:var(--text-muted);margin-top:10px">Tiempo restante estimado en Jira de las tareas abiertas × costo/hora del responsable asignado.</div>
+    </div>`:'';
+  const opCfg=INF_COSTO_OPERACION[(d.epica.codigo||'').trim().toUpperCase()]||null;
+  const op=opCfg?opCfg.items:null;
+  const opTotal=op?op.reduce((a,x)=>a+(x.v||0),0):0;
+  const opPend=op?op.filter(x=>x.v===null).length:0;
   const filaOp=x=>`<details style="border-bottom:1px solid var(--border,#30363d)">
       <summary style="list-style:none;cursor:pointer;display:flex;justify-content:space-between;padding:11px 12px;font-size:14px">
-        <span><span style="color:#58a6ff;display:inline-block;width:16px">▸</span>${esc(x.c)}</span><span>${usd(x.v)}</span></summary>
+        <span><span style="color:#58a6ff;display:inline-block;width:16px">▸</span>${esc(x.c)}</span>${x.v===null?'<span style="color:#d29922">Pendiente de confirmar</span>':`<span>${usd(x.v)}</span>`}</summary>
       <div style="padding:2px 12px 12px 28px;font-size:13px;line-height:1.6;color:var(--text-secondary,#c9d1d9)">${x.d}</div>
     </details>`;
   const bloqueOp=op?`<div style="margin-top:22px">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:15px;font-weight:700">Costo estimado mensual al pasar a producción</span>
         <span style="background:#d29922;color:#0d1117;font-weight:700;font-size:11px;padding:3px 9px;border-radius:10px;letter-spacing:.06em">ESTIMADO</span></div>
-      <div style="font-size:12px;color:var(--text-muted);margin:6px 0 10px">Incluye la parte del servidor compartido y los canales que se activan cuando el conductor deja de interactuar con la app Viax (Viax no tiene costo). Anual: <b style="color:var(--text-primary)">${usd0(opTotal*12)}</b>.</div>
+      <div style="font-size:12px;color:var(--text-muted);margin:6px 0 10px">${opCfg.nota} Anual: <b style="color:var(--text-primary)">${usd0(opTotal*12)}</b>${opPend?' + pendientes':''}.</div>
       <div style="border:1px solid var(--border,#30363d);border-radius:8px;overflow:hidden">
         <div style="display:flex;justify-content:space-between;background:#1f3864;color:#fff;padding:9px 12px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase"><span>Concepto</span><span>Costo estimado / mes</span></div>
         ${op.map(filaOp).join('')}
-        <div style="display:flex;justify-content:space-between;padding:11px 12px;font-size:15px;font-weight:700;color:#F5B800;background:var(--bg-elevated,#161b22)"><span>Total estimado / mes</span><span>${usd(opTotal)}</span></div>
+        <div style="display:flex;justify-content:space-between;padding:11px 12px;font-size:15px;font-weight:700;color:#F5B800;background:var(--bg-elevated,#161b22)"><span>Total estimado / mes</span><span>${usd(opTotal)}${opPend?' <span style="font-size:11px;font-weight:400;color:#d29922">+ pendientes</span>':''}</span></div>
       </div>
     </div>`:'';
 
-  const sec3 = totalSeg ? `${bloqueDev}${bloqueOp}` : (op?`<div class="mt-empty" style="padding:18px 0">El proyecto no tiene horas registradas.</div>${bloqueOp}`:'<div class="mt-empty" style="padding:18px 0">El proyecto no tiene horas registradas.</div>');
+  const sec3 = totalSeg ? `${bloqueDev}${bloqueRest}${bloqueOp}` : (op?`<div class="mt-empty" style="padding:18px 0">El proyecto no tiene horas registradas.</div>${bloqueOp}`:'<div class="mt-empty" style="padding:18px 0">El proyecto no tiene horas registradas.</div>');
 
   return `
     <div class="inf-cab">
