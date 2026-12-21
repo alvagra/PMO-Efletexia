@@ -740,7 +740,7 @@ module.exports = async function handler(req, res) {
 
       const epicaRes = await fetchAllPages(auth, JIRA_CLOUD, `key = ${epicKey}`,
         ['summary', 'status', 'customfield_10934', 'issuetype', 'duedate', 'customfield_10015', 'created',
-         'customfield_10862']);   // Próximos pasos (texto enriquecido)
+         'customfield_10862', 'customfield_11336']);   // Próximos pasos y Estado de proyecto (texto enriquecido)
       const epica = epicaRes[0];
       if (!epica) return res.status(404).json({ error: 'No se encontró el proyecto' });
 
@@ -997,6 +997,7 @@ module.exports = async function handler(req, res) {
                  inicio: epica.fields?.customfield_10015 || null,   // Fecha de inicio del proyecto
                  codigo: epica.fields?.customfield_10934 || '', estado: epica.fields?.status?.name || '',
                  proximosPasos: epica.fields?.customfield_10862 || null,
+                 estadoProyecto: epica.fields?.customfield_11336 || null,   // Estado de proyecto
                  creado: (epica.fields?.created || '').slice(0, 10) || null, estados: histEpica || [] },
         campoEntregable: CF_ENT || null,
         camposResponsable: CF_RESP,
