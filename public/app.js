@@ -4142,7 +4142,22 @@ const COSTO_HORA = {
   'JC':  { moneda:'MXN', valor:173.00 },
 };
 // Tipo de cambio referencial: unidades de moneda local por 1 USD (editar al actualizar)
-const TIPO_CAMBIO_USD = { USD:1, PEN:3.40, COP:3900, MXN:18.30 };
+const TIPO_CAMBIO_USD = { USD:1, PEN:3.40, COP:3445.69, MXN:18.30 };   // COP: análisis económico 21/12/2026
+// Costo estimado mensual de operación al pasar a producción, por código de proyecto (análisis económico 21/12/2026).
+// Cada concepto: nombre, valor USD/mes y detalle del cálculo (se muestra en un desplegable).
+const INF_COSTO_OPERACION = {
+  'AGENIATC': (()=>{
+    const n8n=706800/12/TIPO_CAMBIO_USD.COP*0.20;           // VPS Hostinger anual, 20% (5 proyectos)
+    const viajes=1050, msj=4, tWA=0.0008, esc=0.20, min=2, tVoz=0.091;
+    const wa=viajes*msj*tWA, voz=viajes*esc*min*tVoz;
+    const f=(v,d=2)=>v.toLocaleString('es-PE',{minimumFractionDigits:d,maximumFractionDigits:d});
+    return [
+      { c:'Servidor n8n', v:n8n, d:`Hostinger VPS, pagado por año: COP 706.800 ÷ 12 = COP 58.900 al mes (<b>US$ ${f(706800/12/TIPO_CAMBIO_USD.COP)}</b>).<br>Se comparte entre 5 proyectos: 20% para este = <b>US$ ${f(n8n)}</b>.` },
+      { c:'WhatsApp', v:wa, d:`Se envía si el conductor no responde en 30 minutos. US$ ${f(tWA,4)} por mensaje × ${msj} mensajes por viaje = <b>US$ ${f(tWA*msj,4)} por viaje</b>.<br>${f(viajes,0)} viajes al mes × US$ ${f(tWA*msj,4)} = <b>US$ ${f(wa)}</b>.` },
+      { c:'Llamadas IA', v:voz, d:`ElevenLabs, si tampoco responde por WhatsApp: <b>US$ ${f(tVoz,3)} por minuto</b>, llamadas de ${min} minutos.<br>${esc*100}% de ${f(viajes,0)} viajes = ${f(viajes*esc,0)} viajes × ${min} min = ${f(viajes*esc*min,0)} min × US$ ${f(tVoz,3)} = <b>US$ ${f(voz)}</b>.` },
+    ];
+  })(),
+};
 function costoHoraDe(nombre){ const r=resolveNombreDesdeJira(nombre); return r ? COSTO_HORA[r.ini]||null : null; }
 function costoUSD(nombre, seg){ const t=costoHoraDe(nombre); return t ? (seg/3600)*t.valor/TIPO_CAMBIO_USD[t.moneda] : null; }
 function infFmtUSD(v){ return 'US$ '+(v||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}); }
@@ -5475,34 +5490,44 @@ function infHtml(d){
   const costoAutor={}; autores.forEach(a=>{ costoAutor[a]=costoUSD(a,porAutor[a]); });
   const costoTotal=autores.reduce((a,x)=>a+(costoAutor[x]||0),0);
   const sinTarifa=autores.filter(a=>costoAutor[a]===null);
-  const tdc='class="inf-td"', der='style="text-align:right;white-space:nowrap"';
-  const tablaCosto=`<div class="inf-tabla-wrap" style="margin-top:10px"><table class="inf-tabla">
-      <thead><tr><th>Colaborador</th><th style="text-align:right">Horas</th><th style="text-align:right">Costo/hora</th><th style="text-align:right">Costo (USD)</th></tr></thead>
-      <tbody>${autores.map(a=>{ const t=costoHoraDe(a); return `<tr><td ${tdc}>${esc(a)}</td><td ${tdc} ${der}>${infFmtH(porAutor[a])}</td>
-        <td ${tdc} ${der}>${t?t.moneda+' '+t.valor.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}):'<span style="color:var(--text-muted)">Sin tarifa</span>'}</td>
-        <td ${tdc} ${der}>${costoAutor[a]===null?'—':infFmtUSD(costoAutor[a])}</td></tr>`; }).join('')}
-      <tr><td ${tdc}><b>Total</b></td><td ${tdc} ${der}><b>${infFmtH(totalSeg)}</b></td><td ${tdc}></td><td ${tdc} ${der}><b>${infFmtUSD(costoTotal)}</b></td></tr></tbody></table></div>`;
-  const barras=filasH.map(r=>{
-    if(!r.seg) return `<div class="inf-hrow"><div class="inf-hlbl" title="${esc(r.lbl)}">${esc(r.lbl)}</div>
-      <div class="inf-hsin">Sin horas registradas</div></div>`;
-    const segs=autores.filter(a=>r.porAutor[a]).map(a=>
-      `<span class="inf-hseg" style="width:${Math.max(3,Math.round(r.porAutor[a]/maxSeg*ANCHO))}px;background:${colAutor[a]}" title="${esc(a)}: ${infFmtH(r.porAutor[a])}"></span>`).join('');
-    return `<div class="inf-hrow"><div class="inf-hlbl" title="${esc(r.lbl)}">${esc(r.lbl)}</div>
-      <div class="inf-hbar">${segs}</div><div class="inf-hval">${infFmtH(r.seg)}<div style="font-size:10px;color:var(--text-muted)">${infFmtUSD(costoEnt(r))}</div></div></div>`;
-  }).join('');
-  const segEnt=filasH.filter(r=>r.k).reduce((a,r)=>a+r.seg,0), segSin=totalSeg-segEnt;
+  // ── Plantilla: Desarrollo a la fecha + Costo estimado mensual al pasar a producción ──
+  const usd=v=>'US$ '+(v||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const usd0=v=>'US$ '+Math.round(v||0).toLocaleString('es-PE');
+  const horasTxt=seg=>{ const h=seg/3600; return (Number.isInteger(h)?h:h.toFixed(1).replace('.',','))+' h'; };
+  const maxAut=Math.max(1,...autores.map(a=>porAutor[a]));
+  const caja='background:var(--bg-elevated,#161b22);border:1px solid var(--border,#30363d);border-radius:12px;padding:18px 20px';
+  const lbl='font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted)';
+  const barrasAut=autores.map(a=>`
+      <div style="margin-top:10px">
+        <div style="display:flex;justify-content:space-between;gap:10px;font-size:13px"><span>${esc(a)}</span>
+          <span style="color:var(--text-muted);white-space:nowrap">${horasTxt(porAutor[a])} · <b style="color:var(--text-primary)">${costoAutor[a]===null?'sin tarifa':usd0(costoAutor[a])}</b></span></div>
+        <div style="height:8px;background:var(--bg,#0d1117);border-radius:4px;margin-top:5px"><div style="width:${Math.max(2,porAutor[a]/maxAut*100).toFixed(1)}%;height:8px;background:${colAutor[a]};border-radius:4px"></div></div>
+      </div>`).join('');
+  const bloqueDev=`<div style="${caja}">
+      <div style="${lbl}">Desarrollo a la fecha</div>
+      <div style="font-size:30px;font-weight:700;color:#58a6ff;margin-top:4px">${usd0(costoTotal)}</div>
+      <div style="font-size:12px;color:var(--text-muted)">${infFmtH(totalSeg)} registradas${sinTarifa.length?` · ${infFmtH(sinTarifa.reduce((a,x)=>a+porAutor[x],0))} sin costo/hora (${unir(sinTarifa.map(esc))})`:''}</div>
+      ${barrasAut}
+    </div>`;
+  const op=INF_COSTO_OPERACION[(d.epica.codigo||'').trim().toUpperCase()]||null;
+  const opTotal=op?op.reduce((a,x)=>a+x.v,0):0;
+  const filaOp=x=>`<details style="border-bottom:1px solid var(--border,#30363d)">
+      <summary style="list-style:none;cursor:pointer;display:flex;justify-content:space-between;padding:11px 12px;font-size:14px">
+        <span><span style="color:#58a6ff;display:inline-block;width:16px">▸</span>${esc(x.c)}</span><span>${usd(x.v)}</span></summary>
+      <div style="padding:2px 12px 12px 28px;font-size:13px;line-height:1.6;color:var(--text-secondary,#c9d1d9)">${x.d}</div>
+    </details>`;
+  const bloqueOp=op?`<div style="margin-top:22px">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:15px;font-weight:700">Costo estimado mensual al pasar a producción</span>
+        <span style="background:#d29922;color:#0d1117;font-weight:700;font-size:11px;padding:3px 9px;border-radius:10px;letter-spacing:.06em">ESTIMADO</span></div>
+      <div style="font-size:12px;color:var(--text-muted);margin:6px 0 10px">Incluye la parte del servidor compartido y los canales que se activan cuando el conductor deja de interactuar con la app Viax (Viax no tiene costo). Anual: <b style="color:var(--text-primary)">${usd0(opTotal*12)}</b>.</div>
+      <div style="border:1px solid var(--border,#30363d);border-radius:8px;overflow:hidden">
+        <div style="display:flex;justify-content:space-between;background:#1f3864;color:#fff;padding:9px 12px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase"><span>Concepto</span><span>Costo estimado / mes</span></div>
+        ${op.map(filaOp).join('')}
+        <div style="display:flex;justify-content:space-between;padding:11px 12px;font-size:15px;font-weight:700;color:#F5B800;background:var(--bg-elevated,#161b22)"><span>Total estimado / mes</span><span>${usd(opTotal)}</span></div>
+      </div>
+    </div>`:'';
 
-  const sec3 = totalSeg ? `
-    <p class="inf-p" style="margin-top:0">A la fecha se han registrado <b>${infFmtH(totalSeg)}</b> en el proyecto: ${
-      unir(autores.map(a=>`<b>${esc(a)} ${infFmtH(porAutor[a])}</b>`))}. Por entregable, las horas se distribuyen así:</p>
-    <div class="inf-leyenda">${autores.map(a=>`<span><i style="background:${colAutor[a]}"></i>${esc(a)}</span>`).join('')}</div>
-    <div class="inf-horas">${barras}</div>
-    <p class="inf-p">Entregables: <b>${infFmtH(segEnt)}</b>${segSin?` · Sin entregable asignado: <b>${infFmtH(segSin)}</b>`:''} · Total: <b>${infFmtH(totalSeg)}</b></p>
-    <p class="inf-p">El costo del proyecto a la fecha es de <b>${infFmtUSD(costoTotal)}</b>${sinTarifa.length?` (sin incluir ${infFmtH(sinTarifa.reduce((a,x)=>a+porAutor[x],0))} de ${unir(sinTarifa.map(esc))}, sin costo/hora registrado)`:''}:</p>
-    ${tablaCosto}
-    <p class="inf-nota">Costo = horas registradas × costo/hora de la planilla, convertido a USD con tipo de cambio referencial (PEN ${TIPO_CAMBIO_USD.PEN} · COP ${TIPO_CAMBIO_USD.COP.toLocaleString('es-PE')} · MXN ${TIPO_CAMBIO_USD.MXN} por USD). Todo el historial del proyecto.</p>
-    <p class="inf-nota">Incluye las horas registradas en las historias, subtareas y bugs de cada entregable. No incluye horas de QA ni de gestión (áreas ${INF_AREAS_SIN_HORAS.join(', ')}).</p>`
-    : '<div class="mt-empty" style="padding:18px 0">El proyecto no tiene horas registradas.</div>';
+  const sec3 = totalSeg ? `${bloqueDev}${bloqueOp}` : (op?`<div class="mt-empty" style="padding:18px 0">El proyecto no tiene horas registradas.</div>${bloqueOp}`:'<div class="mt-empty" style="padding:18px 0">El proyecto no tiene horas registradas.</div>');
 
   return `
     <div class="inf-cab">
@@ -5512,7 +5537,7 @@ function infHtml(d){
     <div class="mt-card"><div class="inf-sec">1. Avance por entregable</div>${sec1}</div>
     <div class="mt-card"><div class="inf-sec">2. Cronograma</div>${infCronogramaHtml(filas, hoy, { vence:venceEpica })}</div>
     <div class="mt-card"><div class="inf-sec">3. Observaciones de pruebas (bugs)</div>${sec2}</div>
-    <div class="mt-card"><div class="inf-sec">4. Horas invertidas</div>${sec3}</div>
+    <div class="mt-card"><div class="inf-sec">4. Horas y costo del proyecto</div>${sec3}</div>
     <div class="mt-card"><div class="inf-sec">5. Estado de proyecto</div>${
       infProximosHtml(d.epica.estadoProyecto)||`<div class="mt-empty" style="padding:18px 0">El proyecto no tiene estado de proyecto registrado en Jira.</div>`}</div>
     ${d.campoEntregable?'':'<p class="inf-nota">No se encontró el campo "Entregable" en Jira.</p>'}`;
