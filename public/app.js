@@ -5212,6 +5212,16 @@ async function infExportar(modo){
     copia.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
     // "Calidad de datos" es de uso interno y el generador de imágenes no respeta
     // los desplegables cerrados (dibuja su contenido encimado): se quita de la imagen
+    // Excepción: los desplegables de costos (data-exp) se muestran abiertos, como bloques fijos
+    copia.querySelectorAll('details[data-exp]').forEach(el=>{
+      const bloque=document.createElement('div'); bloque.style.cssText=el.getAttribute('style')||'';
+      [...el.children].forEach(ch=>{
+        const n=document.createElement('div'); n.style.cssText=ch.getAttribute('style')||''; n.innerHTML=ch.innerHTML;
+        if(ch.tagName==='SUMMARY'){ n.style.cursor='default'; n.querySelectorAll('[data-flecha]').forEach(f=>f.remove()); }
+        bloque.appendChild(n);
+      });
+      el.replaceWith(bloque);
+    });
     copia.querySelectorAll('details').forEach(el=>el.remove());
     caja.className='inf-correo';
     // Ajustes para el ancho de correo: las tablas se ajustan al ancho (el texto puede
@@ -5548,9 +5558,9 @@ function infHtml(d){
   const op=opCfg?opCfg.items:null;
   const opTotal=op?op.reduce((a,x)=>a+(x.v||0),0):0;
   const opPend=op?op.filter(x=>x.v===null).length:0;
-  const filaOp=x=>`<details style="border-bottom:1px solid var(--border,#30363d)">
+  const filaOp=x=>`<details data-exp="1" style="border-bottom:1px solid var(--border,#30363d)">
       <summary style="list-style:none;cursor:pointer;display:flex;justify-content:space-between;padding:11px 12px;font-size:14px">
-        <span><span style="color:#58a6ff;display:inline-block;width:16px">▸</span>${esc(x.c)}</span>${x.v===null?'<span style="color:#d29922">Pendiente de confirmar</span>':`<span>${usd(x.v)}</span>`}</summary>
+        <span><span data-flecha="1" style="color:#58a6ff;display:inline-block;width:16px">▸</span>${esc(x.c)}</span>${x.v===null?'<span style="color:#d29922">Pendiente de confirmar</span>':`<span>${usd(x.v)}</span>`}</summary>
       <div style="padding:2px 12px 12px 28px;font-size:13px;line-height:1.6;color:var(--text-secondary,#c9d1d9)">${x.d}</div>
     </details>`;
   const bloqueOp=op?`<div style="margin-top:22px">
