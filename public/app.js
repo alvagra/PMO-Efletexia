@@ -4131,6 +4131,21 @@ const INF_DESC_PRIO = { highest:5, high:5, medium:3, low:1, lowest:1 };
 const INF_TOPE_DESARROLLO = 85;              // avance por horas antes de QA
 // Las horas de estas áreas no se cuentan como horas del proyecto (QA/gestión)
 const INF_AREAS_SIN_HORAS = ['PM','PMO'];
+// Costo por hora de cada colaborador (planilla dic-2026), por iniciales de NOMENCLATURA
+const COSTO_HORA = {
+  'RP':  { moneda:'PEN', valor:57.67 },    'AA':  { moneda:'PEN', valor:76.63 },
+  'HR':  { moneda:'PEN', valor:44.21 },    'AR':  { moneda:'PEN', valor:25.44 },
+  'DV2': { moneda:'PEN', valor:50.89 },    'ALL': { moneda:'PEN', valor:23.08 },
+  'SD':  { moneda:'COP', valor:34208.74 }, 'HS':  { moneda:'COP', valor:62093.93 },
+  'DV':  { moneda:'COP', valor:35815.88 },
+  'AM':  { moneda:'MXN', valor:256.13 },   'EC':  { moneda:'MXN', valor:160.94 },
+  'JC':  { moneda:'MXN', valor:173.00 },
+};
+// Tipo de cambio referencial: unidades de moneda local por 1 USD (editar al actualizar)
+const TIPO_CAMBIO_USD = { USD:1, PEN:3.40, COP:3900, MXN:18.30 };
+function costoHoraDe(nombre){ const r=resolveNombreDesdeJira(nombre); return r ? COSTO_HORA[r.ini]||null : null; }
+function costoUSD(nombre, seg){ const t=costoHoraDe(nombre); return t ? (seg/3600)*t.valor/TIPO_CAMBIO_USD[t.moneda] : null; }
+function infFmtUSD(v){ return 'US$ '+(v||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 const INF_MAX_DONA = 10;                     // porciones; el resto va a "Otros"
 const INF_COLORES = ['#1f6feb','#58a6ff','#f0883e','#F5B800','#3fb950','#a371f7',
                      '#ef4444','#39c5cf','#db61a2','#d29922'];
@@ -5455,13 +5470,25 @@ function infHtml(d){
   filasH.sort((a,b)=>b.seg-a.seg);
   const maxSeg=Math.max(1,...filasH.map(r=>r.seg));
   const ANCHO=320;
+  // Costo en USD = horas registradas × costo/hora del colaborador (planilla) ÷ tipo de cambio
+  const costoEnt=r=>Object.entries(r.porAutor).reduce((a,[au,sg])=>a+(costoUSD(au,sg)||0),0);
+  const costoAutor={}; autores.forEach(a=>{ costoAutor[a]=costoUSD(a,porAutor[a]); });
+  const costoTotal=autores.reduce((a,x)=>a+(costoAutor[x]||0),0);
+  const sinTarifa=autores.filter(a=>costoAutor[a]===null);
+  const tdc='class="inf-td"', der='style="text-align:right;white-space:nowrap"';
+  const tablaCosto=`<div class="inf-tabla-wrap" style="margin-top:10px"><table class="inf-tabla">
+      <thead><tr><th>Colaborador</th><th style="text-align:right">Horas</th><th style="text-align:right">Costo/hora</th><th style="text-align:right">Costo (USD)</th></tr></thead>
+      <tbody>${autores.map(a=>{ const t=costoHoraDe(a); return `<tr><td ${tdc}>${esc(a)}</td><td ${tdc} ${der}>${infFmtH(porAutor[a])}</td>
+        <td ${tdc} ${der}>${t?t.moneda+' '+t.valor.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}):'<span style="color:var(--text-muted)">Sin tarifa</span>'}</td>
+        <td ${tdc} ${der}>${costoAutor[a]===null?'—':infFmtUSD(costoAutor[a])}</td></tr>`; }).join('')}
+      <tr><td ${tdc}><b>Total</b></td><td ${tdc} ${der}><b>${infFmtH(totalSeg)}</b></td><td ${tdc}></td><td ${tdc} ${der}><b>${infFmtUSD(costoTotal)}</b></td></tr></tbody></table></div>`;
   const barras=filasH.map(r=>{
     if(!r.seg) return `<div class="inf-hrow"><div class="inf-hlbl" title="${esc(r.lbl)}">${esc(r.lbl)}</div>
       <div class="inf-hsin">Sin horas registradas</div></div>`;
     const segs=autores.filter(a=>r.porAutor[a]).map(a=>
       `<span class="inf-hseg" style="width:${Math.max(3,Math.round(r.porAutor[a]/maxSeg*ANCHO))}px;background:${colAutor[a]}" title="${esc(a)}: ${infFmtH(r.porAutor[a])}"></span>`).join('');
     return `<div class="inf-hrow"><div class="inf-hlbl" title="${esc(r.lbl)}">${esc(r.lbl)}</div>
-      <div class="inf-hbar">${segs}</div><div class="inf-hval">${infFmtH(r.seg)}</div></div>`;
+      <div class="inf-hbar">${segs}</div><div class="inf-hval">${infFmtH(r.seg)}<div style="font-size:10px;color:var(--text-muted)">${infFmtUSD(costoEnt(r))}</div></div></div>`;
   }).join('');
   const segEnt=filasH.filter(r=>r.k).reduce((a,r)=>a+r.seg,0), segSin=totalSeg-segEnt;
 
@@ -5471,6 +5498,9 @@ function infHtml(d){
     <div class="inf-leyenda">${autores.map(a=>`<span><i style="background:${colAutor[a]}"></i>${esc(a)}</span>`).join('')}</div>
     <div class="inf-horas">${barras}</div>
     <p class="inf-p">Entregables: <b>${infFmtH(segEnt)}</b>${segSin?` · Sin entregable asignado: <b>${infFmtH(segSin)}</b>`:''} · Total: <b>${infFmtH(totalSeg)}</b></p>
+    <p class="inf-p">El costo del proyecto a la fecha es de <b>${infFmtUSD(costoTotal)}</b>${sinTarifa.length?` (sin incluir ${infFmtH(sinTarifa.reduce((a,x)=>a+porAutor[x],0))} de ${unir(sinTarifa.map(esc))}, sin costo/hora registrado)`:''}:</p>
+    ${tablaCosto}
+    <p class="inf-nota">Costo = horas registradas × costo/hora de la planilla, convertido a USD con tipo de cambio referencial (PEN ${TIPO_CAMBIO_USD.PEN} · COP ${TIPO_CAMBIO_USD.COP.toLocaleString('es-PE')} · MXN ${TIPO_CAMBIO_USD.MXN} por USD). Todo el historial del proyecto.</p>
     <p class="inf-nota">Incluye las horas registradas en las historias, subtareas y bugs de cada entregable. No incluye horas de QA ni de gestión (áreas ${INF_AREAS_SIN_HORAS.join(', ')}).</p>`
     : '<div class="mt-empty" style="padding:18px 0">El proyecto no tiene horas registradas.</div>';
 
