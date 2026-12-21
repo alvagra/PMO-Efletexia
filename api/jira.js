@@ -669,7 +669,7 @@ module.exports = async function handler(req, res) {
       }
       let CF_ENT = await idCampoEntregable(auth, JIRA_CLOUD, epicKey);
       const CAMPOS = ['summary', 'status', 'issuetype', 'parent', 'assignee', 'priority',
-                      'timespent', 'duedate', 'issuelinks', 'statuscategorychangedate', 'created',
+                      'timespent', 'timeestimate', 'duedate', 'issuelinks', 'statuscategorychangedate', 'created',
                       'customfield_10934',   // Código
                       'customfield_11136',   // Horas estimadas (enteras)
                       'customfield_11451'];  // Resp. Desarrollo (selección múltiple)
@@ -843,6 +843,12 @@ module.exports = async function handler(req, res) {
         segPor[ek] = (segPor[ek] || 0) + (i.fields.timespent || 0);
       });
 
+      // Tiempo restante (estimación de Jira) de las incidencias abiertas, por entregable y asignado
+      const restante = lista
+        .filter(i => (i.fields.timeestimate || 0) > 0 && i.fields.status?.statusCategory?.key !== 'done')
+        .map(i => ({ key: i.key, entregable: entregableDe(i) || null,
+                     autor: i.fields.assignee?.displayName || null, seg: i.fields.timeestimate }));
+
       // Nombres de un campo de responsable: lista, opción única, usuario o texto
       const nombresDe = v => (Array.isArray(v) ? v : (v ? [v] : []))
         .map(o => (typeof o === 'string' ? o : (o && (o.value || o.name || o.displayName))) || '')
@@ -1002,7 +1008,7 @@ module.exports = async function handler(req, res) {
         campoEntregable: CF_ENT || null,
         camposResponsable: CF_RESP,
         camposAvance: CF_AV,
-        entregables, bugs, horas,
+        entregables, bugs, horas, restante,
         sinEntregable: { horasEstimadas: estPor._sin || 0, segRegistrados: segPor._sin || 0 },
       });
 
