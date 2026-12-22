@@ -5662,7 +5662,7 @@ function infCronogramaHtml(filas, hoy, proy={}){
   const ultimo=nEnt?Math.max(...datos.filter(d=>d.entrega).map(d=>d.entrega)):null;
   const resta=pFin?Math.round((pFin-corte)/DIA):null;
   const titular = nEnt===n ? `Los ${n} entregables están en producción${ultimo?`; el último pase fue el ${fmt(ultimo)}`:''}.`
-    : nAtr ? `${nAtr} de ${n} entregable${n===1?'':'s'} con una fase vencida; requiere${nAtr===1?'':'n'} atención.`
+    : nAtr ? ''   // con atraso no se muestra frase: lo indican las etiquetas de la derecha
     : `El proyecto avanza según el plan: ${nEnt?`${nEnt} entregado${nEnt===1?'':'s'}, `:''}${nCurso} en curso y ${nIni} por iniciar.`;
   const cabecera=`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:16px">
       <div style="flex:1;min-width:260px;font-size:14px;font-weight:600;line-height:1.4">${titular}</div>
