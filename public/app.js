@@ -4120,7 +4120,7 @@ function mtDona(items, total, centro, fmtV, centroTxt, sinValor){
 
 // ═══════════════════════════════════════════════════════════
 //  INFORME POR PROYECTO — estatus de una épica
-//  1. Avance por entregable · 2. Cronograma · 3. Horas y costo del proyecto · 4. Estado de proyecto
+//  1. Avance · 2. Cronograma · 3. Costos · 4. Estado de proyecto
 //  Entregables = historias de la épica con el campo Entregable = Sí.
 // ═══════════════════════════════════════════════════════════
 const INF_LS_KEY = 'pmo.informe.epica';      // último proyecto consultado
@@ -5581,9 +5581,9 @@ function infHtml(d){
       <div class="inf-cab-t">${esc(d.epica.codigo?d.epica.codigo+' · ':'')}${esc(d.epica.summary)}</div>
       <div class="inf-cab-s">INFORME DE ESTADO · <a class="jlink" href="${JIRA_BASE}${d.epica.key}" target="_blank">${esc(d.epica.key)}</a> · ${esc(d.epica.estado)} · Corte ${fmtD(hoy)}</div>
     </div>
-    <div class="mt-card"><div class="inf-sec">1. Avance por entregable</div>${sec1}</div>
+    <div class="mt-card"><div class="inf-sec">1. Avance</div>${sec1}</div>
     <div class="mt-card"><div class="inf-sec">2. Cronograma</div>${infCronogramaHtml(filas, hoy, { vence:venceEpica })}</div>
-    <div class="mt-card"><div class="inf-sec">3. Horas y costo del proyecto</div>${sec3}</div>
+    <div class="mt-card"><div class="inf-sec">3. Costos</div>${sec3}</div>
     <div class="mt-card"><div class="inf-sec">4. Estado de proyecto</div>${
       infProximosHtml(d.epica.estadoProyecto)||`<div class="mt-empty" style="padding:18px 0">El proyecto no tiene estado de proyecto registrado en Jira.</div>`}</div>
     ${d.campoEntregable?'':'<p class="inf-nota">No se encontró el campo "Entregable" en Jira.</p>'}`;
