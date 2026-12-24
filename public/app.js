@@ -5379,24 +5379,61 @@ function infHtml(d){
   const pctTxt=v=>v===null||v===undefined?'–':`${Math.round(v*10)/10}`.replace('.',',')+'%';
   const kpiAv=(l,v,c,sub)=>`<div class="mt-kpi"><div class="mt-kpi-lbl">${l}</div>
     <div class="mt-kpi-val" style="color:${c||'var(--text-primary)'}">${v}</div>${sub?`<div class="mt-kpi-sub">${sub}</div>`:''}</div>`;
+  // Desviación de plazo (enfoque PMO): línea base = Fecha de vencimiento ORIGINAL de la épica.
+  // Término = Fecha de vencimiento real (o la vigente); si el proyecto sigue abierto y ya pasó, se mide hasta la fecha de corte.
+  // Días hábiles = lunes a viernes. % = días de desviación ÷ días hábiles del plazo plan (Fecha de inicio → línea base).
+  const habLV=(a,b)=>{ if(!a||!b||b<a) return 0; let n=0; for(let x=avD(a),f=avD(b); x<=f; x.setDate(x.getDate()+1)){ const w=x.getDay(); if(w!==0&&w!==6) n++; } return n; };
+  const pz=(()=>{
+    const base=d.epica?.venceBase||venceEpica; if(!base) return null;
+    const real=d.epica?.venceReal||null, termino=real||venceEpica||base;
+    const terminado=!!(pr && pr.real>=99.95);
+    const fin=terminado?termino:(hoy>termino?hoy:termino);
+    const inicio=d.epica?.inicio||null;
+    const plan=inicio?habLV(inicio,base):0;
+    const dias=fin>base?habLV(avSumar(base,1),fin):0;
+    const pct=plan?dias/plan*100:(dias?100:0);
+    const color=!dias?'#3fb950':pct<=5?'#3fb950':pct<=10?'#d29922':'#f85149';
+    return {base,real,termino,terminado,fin,inicio,plan,dias,pct,color,pctTxt:(Math.round(pct*10)/10+'').replace('.',',')+'%'};
+  })();
+  // Línea de tiempo de la épica (se muestra en 2. Cronograma)
+  const lineaTiempo=(()=>{
+    if(!pz||!pz.inicio) return '';
+    const totPlan=Math.max(1,pz.plan), tot=totPlan+pz.dias, wPlan=totPlan/tot*100, wDes=pz.dias/tot*100;
+    const mk=(left,extra,html,col)=>`<div style="position:absolute;top:0;left:${left}%;${extra};font-size:11px;white-space:nowrap">${html}<i style="display:block;width:2px;height:44px;margin-top:2px;background:${col};${extra.includes('-100%')?'margin-left:auto':''}${extra.includes('-50%')?'margin-left:auto;margin-right:auto':''}"></i></div>`;
+    return `<div style="background:var(--bg-elevated,#161b22);border:1px solid var(--border,#30363d);border-radius:12px;padding:14px 18px;margin-top:14px">
+      <div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted)">Línea de tiempo</div>
+      <div style="position:relative;height:56px;margin:16px 10px 6px">
+        <div style="position:absolute;top:22px;left:0;width:${wPlan}%;height:12px;border-radius:6px;background:#58a6ff"></div>
+        ${pz.dias?`<div style="position:absolute;top:22px;left:${wPlan}%;width:${wDes}%;height:12px;border-radius:0 6px 6px 0;background:#f85149"></div>`:''}
+        ${mk(0,'',`<b>${fCorta(pz.inicio)}</b> Inicio`,'#8b949e')}
+        ${pz.dias
+          ? mk(wPlan,'transform:translateX(-50%);text-align:center',`<b>${fCorta(pz.base)}</b> Vencimiento (línea base)`,'#e6edf3')
+            + mk(100,'transform:translateX(-100%);text-align:right',`<b style="color:#ff7b72">${fCorta(pz.fin)}</b> ${pz.terminado?'Término real':'Fecha de corte'}`,'#f85149')
+          : mk(100,'transform:translateX(-100%);text-align:right',`<b>${fCorta(pz.base)}</b> Vencimiento (línea base)`,'#e6edf3')}
+      </div>
+      <div style="display:flex;gap:18px;font-size:11px;color:var(--text-muted);margin-top:6px">
+        <span><span style="color:#58a6ff">■</span> Plazo plan: ${pz.plan} días hábiles</span>
+        ${pz.dias?`<span><span style="color:#f85149">■</span> Desviación: ${pz.dias} día${pz.dias===1?'':'s'} hábil${pz.dias===1?'':'es'}</span>`:''}
+      </div></div>`;
+  })();
   const bloqueProy = pr ? `<div class="mt-kpis" style="margin-bottom:12px">
       ${kpiAv('AVANCE PLAN',pctTxt(pr.plan),null,pr.sinPlan?`${pr.sinPlan} sin fechas, cuenta${pr.sinPlan===1?'':'n'} con 0%`:'a la fecha de corte')}
       ${kpiAv('AVANCE REAL',pctTxt(pr.real),null,`${pr.n} entregable${pr.n===1?'':'s'}`)}
-      ${kpiAv('DESVÍO',pr.plan===null?'–':`${pr.desvio>=0?'+':'−'}${pctTxt(Math.abs(pr.desvio))}`,pr.semaforo,
-        pr.plan===null?'':`${pr.estadoDesvio}${pr.indice?` · cumplimiento ${(Math.round(pr.indice*100)/100).toFixed(2).replace('.',',')}`:''}`)}
-      ${kpiAv('ATRASO',pr.plan===null?'–':pr.atraso?`${pr.atraso} día${pr.atraso===1?'':'s'}`:'Al día',pr.atrasoDesdeVence?'#ef4444':pr.atraso?pr.semaforo:'#3fb950',
-        pr.atrasoDesdeVence?`desde el término estimado (${fCorta(pr.atrasoDesdeVence)})`:pr.atraso&&pr.fechaEquivalente?`plan equivalente al ${fCorta(pr.fechaEquivalente)}`:'')}
       ${(()=>{
-        // Estado frente al Término estimado (vencimiento de la épica), en días sin domingos
-        if(!venceEpica) return kpiAv('TÉRMINO ESTIMADO','–',null,'la épica no tiene fecha de vencimiento');
-        const terminado = pr.real>=99.95;
-        let sub, color=null;
-        if(terminado) sub='proyecto terminado';
-        else if(hoy<venceEpica){ const n=avHabiles(avSumar(hoy,1),venceEpica); sub=`faltan ${n} día${n===1?'':'s'}`; }
-        else if(hoy===venceEpica){ sub='vence hoy'; color='#F5B800'; }
-        else { const n=avHabiles(avSumar(venceEpica,1),hoy); sub=`vencido hace ${n} día${n===1?'':'s'}`; color='#ef4444'; }
-        return kpiAv('TÉRMINO ESTIMADO',fCorta(venceEpica),color,sub);
+        if(!pz) return kpiAv('VENCIMIENTO (LÍNEA BASE)','–',null,'la épica no tiene fecha de vencimiento');
+        return kpiAv('VENCIMIENTO (LÍNEA BASE)',fCorta(pz.base),null,'Fecha de vencimiento épica');
       })()}
+      ${(()=>{
+        if(!pz) return kpiAv('TÉRMINO REAL','–');
+        if(pz.terminado) return kpiAv('TÉRMINO REAL',fCorta(pz.termino),null,pz.real?'Fecha venc. real · en producción':'proyecto terminado');
+        let sub, color=null;
+        if(hoy<pz.termino){ const n=avHabiles(avSumar(hoy,1),pz.termino); sub=`estimado · faltan ${n} día${n===1?'':'s'}`; }
+        else if(hoy===pz.termino){ sub='estimado · vence hoy'; color='#F5B800'; }
+        else { const n=avHabiles(avSumar(pz.termino,1),hoy); sub=`estimado · vencido hace ${n} día${n===1?'':'s'}`; color='#ef4444'; }
+        return kpiAv('TÉRMINO ESTIMADO',fCorta(pz.termino),color,sub);
+      })()}
+      ${pz?kpiAv('DESVIACIÓN DE PLAZO',pz.dias?`+${pz.dias} día${pz.dias===1?'':'s'}`:'Al día',pz.color,
+        pz.dias?`hábiles · +${pz.pctTxt} del plazo plan`:'dentro de la línea base'):''}
       ${kpiAv('ANÁLISIS',pctTxt(pr.fases.analisis))}
       ${kpiAv('DESARROLLO',pctTxt(pr.fases.desarrollo),null,`terminado en ${pr.devTerminado} de ${pr.n}`)}
       ${kpiAv('PRUEBAS QA',pctTxt(pr.fases.qa),null,`terminado en ${pr.qaTerminado} de ${pr.n}`)}
@@ -5601,7 +5638,7 @@ function infHtml(d){
       <div class="inf-cab-s">INFORME DE ESTADO · <a class="jlink" href="${JIRA_BASE}${d.epica.key}" target="_blank">${esc(d.epica.key)}</a> · ${esc(d.epica.estado)} · Corte ${fmtD(hoy)}</div>
     </div>
     <div class="mt-card"><div class="inf-sec">1. Avance</div>${sec1}</div>
-    <div class="mt-card"><div class="inf-sec">2. Cronograma</div>${infCronogramaHtml(filas, hoy, { vence:venceEpica })}</div>
+    <div class="mt-card"><div class="inf-sec">2. Cronograma</div>${infCronogramaHtml(filas, hoy, { vence:venceEpica })}${lineaTiempo}</div>
     <div class="mt-card"><div class="inf-sec">3. Costos</div>${sec3}</div>
     <div class="mt-card"><div class="inf-sec">4. Estado de proyecto</div>${
       infProximosHtml(d.epica.estadoProyecto)||`<div class="mt-empty" style="padding:18px 0">El proyecto no tiene estado de proyecto registrado en Jira.</div>`}</div>
