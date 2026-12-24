@@ -5403,7 +5403,7 @@ function infHtml(d){
     return `<div style="background:var(--bg-elevated,#161b22);border:1px solid var(--border,#30363d);border-radius:12px;padding:14px 18px;margin-top:14px">
       <div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted)">Línea de tiempo</div>
       <div style="position:relative;height:56px;margin:16px 10px 6px">
-        <div style="position:absolute;top:22px;left:0;width:${wPlan}%;height:12px;border-radius:6px;background:#58a6ff"></div>
+        <div style="position:absolute;top:22px;left:0;width:${wPlan}%;height:12px;border-radius:6px;background:#3fb950"></div>
         ${pz.dias?`<div style="position:absolute;top:22px;left:${wPlan}%;width:${wDes}%;height:12px;border-radius:0 6px 6px 0;background:#f85149"></div>`:''}
         ${mk(0,'',`<b>${fCorta(pz.inicio)}</b> Inicio`,'#8b949e')}
         ${pz.dias
@@ -5412,7 +5412,7 @@ function infHtml(d){
           : mk(100,'transform:translateX(-100%);text-align:right',`<b>${fCorta(pz.base)}</b> Vencimiento (línea base)`,'#e6edf3')}
       </div>
       <div style="display:flex;gap:18px;font-size:11px;color:var(--text-muted);margin-top:6px">
-        <span><span style="color:#58a6ff">■</span> Plazo plan: ${pz.plan} días hábiles</span>
+        <span><span style="color:#3fb950">■</span> Plazo plan: ${pz.plan} días hábiles</span>
         ${pz.dias?`<span><span style="color:#f85149">■</span> Desviación: ${pz.dias} día${pz.dias===1?'':'s'} hábil${pz.dias===1?'':'es'}</span>`:''}
       </div></div>`;
   })();
@@ -5586,12 +5586,12 @@ function infHtml(d){
       <td class="inf-td" style="color:#58a6ff;white-space:nowrap">${r.k?esc(r.k):'—'}</td>
       <td class="inf-td">${esc(r.lbl)}<div style="font-size:11px;color:var(--text-muted)">${resp}</div></td>
       <td class="inf-td" style="text-align:center;white-space:nowrap">${fmtFecha(lbEnt[r.k])}</td>
-      <td class="inf-td" style="text-align:right;white-space:nowrap">${usd0(pl)} <span style="color:var(--text-muted)">· ${horasTxt(r.seg-sf)}</span></td>
+      <td class="inf-td" style="text-align:right;white-space:nowrap;color:#3fb950">${usd0(pl)} <span style="color:var(--text-muted)">· ${horasTxt(r.seg-sf)}</span></td>
       <td class="inf-td" style="text-align:right;white-space:nowrap;color:${fu?'#ff7b72':'var(--text-muted)'}">${fu?`+${usd0(fu)} <span style="color:var(--text-muted)">· ${horasTxt(sf)}</span>`:'—'}</td>
       <td class="inf-td" style="text-align:right;white-space:nowrap"><b>${usd0(tot)}</b></td>
       <td class="inf-td" style="text-align:right;white-space:nowrap;color:${semC(p)[0]};font-weight:700">${fmtPct(p)}</td>
       <td class="inf-td" style="width:160px"><div style="height:8px;border-radius:4px;background:var(--bg,#0d1117);display:flex;overflow:hidden">
-        <div style="width:${tot?pl/tot*100:0}%;background:#58a6ff"></div><div style="width:${tot?fu/tot*100:0}%;background:#f85149"></div></div></td>
+        <div style="width:${tot?pl/tot*100:0}%;background:#3fb950"></div><div style="width:${tot?fu/tot*100:0}%;background:#f85149"></div></div></td>
     </tr>`; }).join('');
   const bloqueDev=`
     <div style="${caja};display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px">
@@ -5600,7 +5600,7 @@ function infHtml(d){
     </div>
     <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px">
       ${kpi('Costo total registrado',usd0(costoTotal),`${infFmtH(totalSeg)} registradas en Jira${sinTarifa.length?` · ${infFmtH(sinTarifa.reduce((a,x)=>a+porAutor[x],0))} sin costo/hora`:''}`,'var(--text-primary)')}
-      ${kpi('En plazo (línea base)',usd0(costoPlazo),'horas hasta la fecha de vencimiento','#58a6ff')}
+      ${kpi('En plazo (línea base)',usd0(costoPlazo),'horas hasta la fecha de vencimiento','#3fb950')}
       ${kpi('Desviación de costo','+'+usd0(costoFuera),`${infFmtH(segFueraTot)} después del vencimiento · ${fmtPct(pctDesv)}`,'#ff7b72','#f85149','rgba(248,81,73,.08)')}
     </div>
     <div class="inf-tabla-wrap" style="margin-top:14px"><table class="inf-tabla">
@@ -5608,7 +5608,7 @@ function infHtml(d){
         <th style="text-align:right">Fuera de plazo</th><th style="text-align:right">Costo total</th><th style="text-align:right">Desv.</th><th>Composición</th></tr></thead>
       <tbody>${filasD}</tbody></table></div>
     <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--text-muted);margin-top:8px">
-      <span><span style="color:#58a6ff">■</span> En plazo</span><span><span style="color:#f85149">■</span> Desviación de costo</span><span>Semáforo: ≤5% en control · 5–10% alerta · &gt;10% crítico</span></div>
+      <span><span style="color:#3fb950">■</span> En plazo</span><span><span style="color:#f85149">■</span> Desviación de costo</span><span>Semáforo: ≤5% en control · 5–10% alerta · &gt;10% crítico</span></div>
     <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Fuente: horas registradas en Jira (fecha de cada registro) × costo/hora de planilla. Línea base = Fecha de vencimiento de cada entregable (plan original). Desv. % = costo fuera de plazo ÷ costo en plazo.</div>`;
   const opCfg=INF_COSTO_OPERACION[(d.epica.codigo||'').trim().toUpperCase()]||null;
   const op=opCfg?opCfg.items:null;
