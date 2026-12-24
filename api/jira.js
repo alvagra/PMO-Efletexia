@@ -669,7 +669,7 @@ module.exports = async function handler(req, res) {
       }
       let CF_ENT = await idCampoEntregable(auth, JIRA_CLOUD, epicKey);
       const CAMPOS = ['summary', 'status', 'issuetype', 'parent', 'assignee', 'priority',
-                      'timespent', 'timeestimate', 'duedate', 'issuelinks', 'statuscategorychangedate', 'created',
+                      'timespent', 'duedate', 'issuelinks', 'statuscategorychangedate', 'created',
                       'customfield_10934',   // Código
                       'customfield_11136',   // Horas estimadas (enteras)
                       'customfield_11451'];  // Resp. Desarrollo (selección múltiple)
@@ -843,12 +843,6 @@ module.exports = async function handler(req, res) {
         segPor[ek] = (segPor[ek] || 0) + (i.fields.timespent || 0);
       });
 
-      // Tiempo restante (estimación de Jira) de las incidencias abiertas, por entregable y asignado
-      const restante = lista
-        .filter(i => (i.fields.timeestimate || 0) > 0 && i.fields.status?.statusCategory?.key !== 'done')
-        .map(i => ({ key: i.key, entregable: entregableDe(i) || null,
-                     autor: i.fields.assignee?.displayName || null, seg: i.fields.timeestimate }));
-
       // Nombres de un campo de responsable: lista, opción única, usuario o texto
       const nombresDe = v => (Array.isArray(v) ? v : (v ? [v] : []))
         .map(o => (typeof o === 'string' ? o : (o && (o.value || o.name || o.displayName))) || '')
@@ -959,7 +953,13 @@ module.exports = async function handler(req, res) {
         return todosW;
       };
       const conHoras = lista.filter(i => (i.fields.timespent || 0) > 0);
+      // Línea base de costo: Fecha de vencimiento ORIGINAL (no la real) del entregable; si no tiene, la de la épica.
+      // Las horas registradas después de esa fecha son desviación de costo.
+      const porKey = Object.fromEntries(lista.map(i => [i.key, i]));
+      const baseEpica = epica?.fields?._duedatePlan || epica?.fields?.duedate || null;
+      const lineaBase = ek => { const e = porKey[ek]; return (e && (e.fields._duedatePlan || e.fields.duedate)) || baseEpica; };
       const acum = {};   // "entregable|autor" → segundos
+      const acumFuera = {};   // "entregable|autor" → segundos registrados después de la línea base
       for (let i = 0; i < conHoras.length; i += 10) {
         const lote = conHoras.slice(i, i + 10);
         const logs = await Promise.all(lote.map(x => traerWorklogs(x.key).catch(() => [])));
@@ -970,12 +970,14 @@ module.exports = async function handler(req, res) {
             const autor = (sub ? personaEquivalente(w.author) : w.author)?.displayName || 'Sin autor';
             const k = `${ek}|${autor}`;
             acum[k] = (acum[k] || 0) + (w.timeSpentSeconds || 0);
+            const lb = lineaBase(ek);
+            if (lb && (w.started || '').slice(0, 10) > lb) acumFuera[k] = (acumFuera[k] || 0) + (w.timeSpentSeconds || 0);
           });
         });
       }
       const horas = Object.entries(acum).map(([k, seg]) => {
         const [ek, autor] = k.split('|');
-        return { entregable: ek || null, autor, seg };
+        return { entregable: ek || null, autor, seg, segFuera: acumFuera[k] || 0, lineaBase: lineaBase(ek) };
       });
 
       // Historial de estados (changelog) de la épica y de cada entregable, para reconstruir
@@ -1008,7 +1010,7 @@ module.exports = async function handler(req, res) {
         campoEntregable: CF_ENT || null,
         camposResponsable: CF_RESP,
         camposAvance: CF_AV,
-        entregables, bugs, horas, restante,
+        entregables, bugs, horas,
         sinEntregable: { horasEstimadas: estPor._sin || 0, segRegistrados: segPor._sin || 0 },
       });
 
