@@ -5575,7 +5575,6 @@ function infHtml(d){
   const semC=p=>p<=5?['#3fb950','En control']:p<=10?['#d29922','Alerta']:['#f85149','Crítico'];
   const fmtPct=p=>p?('+'+p.toFixed(1).replace('.',',')+'%'):'0%';
   const fmtFecha=f=>{ if(!f) return '—'; const [y,m,dd]=f.split('-'); return `${+dd}-${['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][+m-1]}`; };
-  const [semCol,semTxt]=semC(pctDesv);
   const kpi=(l,v,sub,col,bd,bg)=>`<div style="flex:1;min-width:180px;background:${bg||'var(--bg-elevated,#161b22)'};border:1px solid ${bd||'var(--border,#30363d)'};border-radius:12px;padding:14px 16px">
       <div style="${lbl}">${l}</div><div style="font-size:24px;font-weight:700;color:${col};margin-top:4px">${v}</div>
       <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${sub}</div></div>`;
@@ -5594,11 +5593,7 @@ function infHtml(d){
         <div style="width:${tot?pl/tot*100:0}%;background:#3fb950"></div><div style="width:${tot?fu/tot*100:0}%;background:#f85149"></div></div></td>
     </tr>`; }).join('');
   const bloqueDev=`
-    <div style="${caja};display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px">
-      <span style="background:${semCol};color:#0d1117;font-weight:700;font-size:11px;padding:4px 10px;border-radius:10px;letter-spacing:.04em">${semTxt.toUpperCase()}</span>
-      <span style="font-size:14px">Costo del proyecto <b>${usd0(costoTotal)}</b> · desviación de costo <b style="color:#ff7b72">+${usd0(costoFuera)} (${fmtPct(pctDesv)})</b> por horas registradas después del vencimiento</span>
-    </div>
-    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px">
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
       ${kpi('Costo total registrado',usd0(costoTotal),`${infFmtH(totalSeg)} registradas en Jira${sinTarifa.length?` · ${infFmtH(sinTarifa.reduce((a,x)=>a+porAutor[x],0))} sin costo/hora`:''}`,'var(--text-primary)')}
       ${kpi('En plazo (línea base)',usd0(costoPlazo),'horas hasta la fecha de vencimiento','#3fb950')}
       ${kpi('Desviación de costo','+'+usd0(costoFuera),`${infFmtH(segFueraTot)} después del vencimiento · ${fmtPct(pctDesv)}`,'#ff7b72','#f85149','rgba(248,81,73,.08)')}
@@ -5608,8 +5603,7 @@ function infHtml(d){
         <th style="text-align:right">Fuera de plazo</th><th style="text-align:right">Costo total</th><th style="text-align:right">Desv.</th><th>Composición</th></tr></thead>
       <tbody>${filasD}</tbody></table></div>
     <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--text-muted);margin-top:8px">
-      <span><span style="color:#3fb950">■</span> En plazo</span><span><span style="color:#f85149">■</span> Desviación de costo</span><span>Semáforo: ≤5% en control · 5–10% alerta · &gt;10% crítico</span></div>
-    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Fuente: horas registradas en Jira (fecha de cada registro) × costo/hora de planilla. Línea base = Fecha de vencimiento de cada entregable (plan original). Desv. % = costo fuera de plazo ÷ costo en plazo.</div>`;
+      <span><span style="color:#3fb950">■</span> En plazo</span><span><span style="color:#f85149">■</span> Desviación de costo</span></div>`;
   const opCfg=INF_COSTO_OPERACION[(d.epica.codigo||'').trim().toUpperCase()]||null;
   const op=opCfg?opCfg.items:null;
   const opTotal=op?op.reduce((a,x)=>a+(x.v||0),0):0;
