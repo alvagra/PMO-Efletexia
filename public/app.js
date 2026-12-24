@@ -5525,35 +5525,54 @@ function infHtml(d){
           <span style="color:var(--text-muted);white-space:nowrap">${horasTxt(porAutor[a])} · <b style="color:var(--text-primary)">${costoAutor[a]===null?'sin tarifa':usd0(costoAutor[a])}</b></span></div>
         <div style="height:8px;background:var(--bg,#0d1117);border-radius:4px;margin-top:5px"><div style="width:${Math.max(2,porAutor[a]/maxAut*100).toFixed(1)}%;height:8px;background:${colAutor[a]};border-radius:4px"></div></div>
       </div>`).join('');
-  const bloqueDev=`<div style="${caja}">
-      <div style="${lbl}">Desarrollo a la fecha</div>
-      <div style="font-size:30px;font-weight:700;color:#58a6ff;margin-top:4px">${usd0(costoTotal)}</div>
-      <div style="font-size:12px;color:var(--text-muted)">${infFmtH(totalSeg)} registradas${sinTarifa.length?` · ${infFmtH(sinTarifa.reduce((a,x)=>a+porAutor[x],0))} sin costo/hora (${unir(sinTarifa.map(esc))})`:''}</div>
-      ${barrasAut}
-    </div>`;
-  // Estimación aproximada para terminar: tiempo restante de Jira (incidencias abiertas) × costo/hora del asignado
-  const rest=(d.restante||[]).filter(r=>!r.autor||cuenta(r.autor)).map(r=>({...r,autor:r.autor?nomAutor(r.autor):'Sin asignar'}));
-  const restPor={}; rest.forEach(r=>{ restPor[r.autor]=(restPor[r.autor]||0)+r.seg; });
-  const restAut=Object.keys(restPor).sort((a,b)=>restPor[b]-restPor[a]);
-  const restSeg=rest.reduce((a,r)=>a+r.seg,0);
-  const restCosto={}; restAut.forEach(a=>{ restCosto[a]=a==='Sin asignar'?null:costoUSD(a,restPor[a]); });
-  const restTotal=restAut.reduce((a,x)=>a+(restCosto[x]||0),0);
-  const restSin=restAut.filter(a=>restCosto[a]===null);
-  const maxRest=Math.max(1,...restAut.map(a=>restPor[a]));
-  const colRest=a=>colAutor[a]||'#8b949e';
-  const bloqueRest=restSeg?`<div style="${caja};margin-top:16px">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="${lbl}">Estimación para terminar</span>
-        <span style="background:#d29922;color:#0d1117;font-weight:700;font-size:11px;padding:3px 9px;border-radius:10px;letter-spacing:.06em">APROXIMADO</span></div>
-      <div style="font-size:30px;font-weight:700;color:#d29922;margin-top:4px">${usd0(restTotal)}</div>
-      <div style="font-size:12px;color:var(--text-muted)">${infFmtH(restSeg)} restantes de desarrollo${restSin.length?` · ${infFmtH(restSin.reduce((a,x)=>a+restPor[x],0))} sin costo/hora (${unir(restSin.map(esc))})`:''}</div>
-      ${restAut.map(a=>`
-      <div style="margin-top:10px">
-        <div style="display:flex;justify-content:space-between;gap:10px;font-size:13px"><span>${esc(a)}</span>
-          <span style="color:var(--text-muted);white-space:nowrap">${horasTxt(restPor[a])} · <b style="color:var(--text-primary)">${restCosto[a]===null?'sin tarifa':usd0(restCosto[a])}</b></span></div>
-        <div style="height:8px;background:var(--bg,#0d1117);border-radius:4px;margin-top:5px"><div style="width:${Math.max(2,restPor[a]/maxRest*100).toFixed(1)}%;height:8px;background:${colRest(a)};border-radius:4px"></div></div>
-      </div>`).join('')}
-      <div style="font-size:11px;color:var(--text-muted);margin-top:10px">Tiempo restante estimado en Jira de las tareas abiertas × costo/hora del responsable asignado.</div>
-    </div>`:'';
+  // Desviación de costo: horas registradas (worklogs) después de la Fecha de vencimiento original del entregable
+  const segFueraEnt={}, segFueraAut={}, lbEnt={};
+  horas.forEach(h=>{ const k=h.entregable||null;
+    segFueraEnt[k]=segFueraEnt[k]||{}; segFueraEnt[k][h.autor]=(segFueraEnt[k][h.autor]||0)+(h.segFuera||0);
+    segFueraAut[h.autor]=(segFueraAut[h.autor]||0)+(h.segFuera||0); if(h.lineaBase && !lbEnt[k]) lbEnt[k]=h.lineaBase; });
+  const costoDe=obj=>Object.entries(obj||{}).reduce((a,[au,sg])=>a+(costoUSD(au,sg)||0),0);
+  const costoFuera=costoDe(segFueraAut), costoPlazo=costoTotal-costoFuera;
+  const segFueraTot=Object.values(segFueraAut).reduce((a,b)=>a+b,0);
+  const pctDe=(fu,pl)=>pl>0?fu/pl*100:(fu>0?100:0);
+  const pctDesv=pctDe(costoFuera,costoPlazo);
+  const semC=p=>p<=5?['#3fb950','En control']:p<=10?['#d29922','Alerta']:['#f85149','Crítico'];
+  const fmtPct=p=>p?('+'+p.toFixed(1).replace('.',',')+'%'):'0%';
+  const fmtFecha=f=>{ if(!f) return '—'; const [y,m,dd]=f.split('-'); return `${+dd}-${['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][+m-1]}`; };
+  const [semCol,semTxt]=semC(pctDesv);
+  const kpi=(l,v,sub,col,bd,bg)=>`<div style="flex:1;min-width:180px;background:${bg||'var(--bg-elevated,#161b22)'};border:1px solid ${bd||'var(--border,#30363d)'};border-radius:12px;padding:14px 16px">
+      <div style="${lbl}">${l}</div><div style="font-size:24px;font-weight:700;color:${col};margin-top:4px">${v}</div>
+      <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${sub}</div></div>`;
+  const filasD=filasH.filter(r=>r.seg>0).map(r=>{
+    const tot=costoEnt(r), fu=costoDe(segFueraEnt[r.k]), pl=tot-fu, p=pctDe(fu,pl), sf=Object.values(segFueraEnt[r.k]||{}).reduce((a,b)=>a+b,0);
+    const resp=Object.keys(r.porAutor).sort((a,b)=>r.porAutor[b]-r.porAutor[a]).map(esc).join(', ');
+    return `<tr>
+      <td class="inf-td" style="color:#58a6ff;white-space:nowrap">${r.k?esc(r.k):'—'}</td>
+      <td class="inf-td">${esc(r.lbl)}<div style="font-size:11px;color:var(--text-muted)">${resp}</div></td>
+      <td class="inf-td" style="text-align:center;white-space:nowrap">${fmtFecha(lbEnt[r.k])}</td>
+      <td class="inf-td" style="text-align:right;white-space:nowrap">${usd0(pl)} <span style="color:var(--text-muted)">· ${horasTxt(r.seg-sf)}</span></td>
+      <td class="inf-td" style="text-align:right;white-space:nowrap;color:${fu?'#ff7b72':'var(--text-muted)'}">${fu?`+${usd0(fu)} <span style="color:var(--text-muted)">· ${horasTxt(sf)}</span>`:'—'}</td>
+      <td class="inf-td" style="text-align:right;white-space:nowrap"><b>${usd0(tot)}</b></td>
+      <td class="inf-td" style="text-align:right;white-space:nowrap;color:${semC(p)[0]};font-weight:700">${fmtPct(p)}</td>
+      <td class="inf-td" style="width:160px"><div style="height:8px;border-radius:4px;background:var(--bg,#0d1117);display:flex;overflow:hidden">
+        <div style="width:${tot?pl/tot*100:0}%;background:#58a6ff"></div><div style="width:${tot?fu/tot*100:0}%;background:#f85149"></div></div></td>
+    </tr>`; }).join('');
+  const bloqueDev=`
+    <div style="${caja};display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px">
+      <span style="background:${semCol};color:#0d1117;font-weight:700;font-size:11px;padding:4px 10px;border-radius:10px;letter-spacing:.04em">${semTxt.toUpperCase()}</span>
+      <span style="font-size:14px">Costo del proyecto <b>${usd0(costoTotal)}</b> · desviación de costo <b style="color:#ff7b72">+${usd0(costoFuera)} (${fmtPct(pctDesv)})</b> por horas registradas después del vencimiento</span>
+    </div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px">
+      ${kpi('Costo total registrado',usd0(costoTotal),`${infFmtH(totalSeg)} registradas en Jira${sinTarifa.length?` · ${infFmtH(sinTarifa.reduce((a,x)=>a+porAutor[x],0))} sin costo/hora`:''}`,'var(--text-primary)')}
+      ${kpi('En plazo (línea base)',usd0(costoPlazo),'horas hasta la fecha de vencimiento','#58a6ff')}
+      ${kpi('Desviación de costo','+'+usd0(costoFuera),`${infFmtH(segFueraTot)} después del vencimiento · ${fmtPct(pctDesv)}`,'#ff7b72','#f85149','rgba(248,81,73,.08)')}
+    </div>
+    <div class="inf-tabla-wrap" style="margin-top:14px"><table class="inf-tabla">
+      <thead><tr><th>Clave</th><th>Entregable</th><th style="text-align:center">Vence (línea base)</th><th style="text-align:right">En plazo</th>
+        <th style="text-align:right">Fuera de plazo</th><th style="text-align:right">Costo total</th><th style="text-align:right">Desv.</th><th>Composición</th></tr></thead>
+      <tbody>${filasD}</tbody></table></div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--text-muted);margin-top:8px">
+      <span><span style="color:#58a6ff">■</span> En plazo</span><span><span style="color:#f85149">■</span> Desviación de costo</span><span>Semáforo: ≤5% en control · 5–10% alerta · &gt;10% crítico</span></div>
+    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Fuente: horas registradas en Jira (fecha de cada registro) × costo/hora de planilla. Línea base = Fecha de vencimiento de cada entregable (plan original). Desv. % = costo fuera de plazo ÷ costo en plazo.</div>`;
   const opCfg=INF_COSTO_OPERACION[(d.epica.codigo||'').trim().toUpperCase()]||null;
   const op=opCfg?opCfg.items:null;
   const opTotal=op?op.reduce((a,x)=>a+(x.v||0),0):0;
@@ -5574,7 +5593,7 @@ function infHtml(d){
       </div>
     </div>`:'';
 
-  const sec3 = totalSeg ? `${bloqueDev}${bloqueRest}${bloqueOp}` : (op?`<div class="mt-empty" style="padding:18px 0">El proyecto no tiene horas registradas.</div>${bloqueOp}`:'<div class="mt-empty" style="padding:18px 0">El proyecto no tiene horas registradas.</div>');
+  const sec3 = totalSeg ? `${bloqueDev}${bloqueOp}` : (op?`<div class="mt-empty" style="padding:18px 0">El proyecto no tiene horas registradas.</div>${bloqueOp}`:'<div class="mt-empty" style="padding:18px 0">El proyecto no tiene horas registradas.</div>');
 
   return `
     <div class="inf-cab">
