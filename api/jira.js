@@ -1002,6 +1002,8 @@ module.exports = async function handler(req, res) {
         type: 'informe',
         epica: { key: epica.key, summary: epica.fields?.summary || epica.key,
                  vence: epica.fields?.duedate || null,   // Fecha de vencimiento del proyecto
+                 venceBase: epica.fields?._duedatePlan || epica.fields?.duedate || null,   // Fecha de vencimiento original (línea base)
+                 venceReal: epica.fields?.[CF_VENCE_REAL] || null,   // Fecha de vencimiento real
                  inicio: epica.fields?.customfield_10015 || null,   // Fecha de inicio del proyecto
                  codigo: epica.fields?.customfield_10934 || '', estado: epica.fields?.status?.name || '',
                  proximosPasos: epica.fields?.customfield_10862 || null,
